@@ -1,0 +1,145 @@
+@model IReadOnlyList<string>
+@{
+    ViewData["Title"] = "Estadísticas";
+}
+
+<h1>Estadísticas de ingresos por hora</h1>
+
+<div class="row g-3 align-items-end mb-4">
+    <div class="col-md-3">
+        <label for="provinceFilter" class="form-label">Provincia</label>
+        <select id="provinceFilter" class="form-select">
+            <option value="">Todas las provincias</option>
+            @foreach (var province in Model)
+            {
+                <option value="@province">@province</option>
+            }
+        </select>
+    </div>
+    <div class="col-md-3">
+        <label for="parkingFilter" class="form-label">Parqueo</label>
+        <select id="parkingFilter" class="form-select">
+            <option value="">Todos los parqueos</option>
+        </select>
+    </div>
+    <div class="col-md-3">
+        <label for="dateFilter" class="form-label">Fecha</label>
+        <input id="dateFilter" type="date" class="form-control" />
+    </div>
+    <div class="col-md-3">
+        <button id="applyFilters" type="button" class="btn btn-primary">Aplicar</button>
+    </div>
+</div>
+
+<div id="statisticsMessage" class="alert d-none" role="status" aria-live="polite"></div>
+<p id="realtimeLabel" class="text-danger fw-semibold d-none">Mostrando en tiempo real</p>
+<div class="mb-4">
+    <canvas id="entriesChart" aria-label="Total de automóviles ingresados por hora y tipo"></canvas>
+</div>
+
+@section Scripts {
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+    <script>
+        const provinceFilter = document.getElementById("provinceFilter");
+        const parkingFilter = document.getElementById("parkingFilter");
+        const dateFilter = document.getElementById("dateFilter");
+        const applyButton = document.getElementById("applyFilters");
+        const message = document.getElementById("statisticsMessage");
+        const realtimeLabel = document.getElementById("realtimeLabel");
+        const chartCanvas = document.getElementById("entriesChart");
+        let entriesChart;
+
+        const today = new Date();
+        dateFilter.value = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+
+        function showMessage(text, isError) {
+            message.textContent = text;
+            message.className = `alert ${isError ? "alert-danger" : "alert-info"}`;
+        }
+
+        async function loadParkings() {
+            const parameters = new URLSearchParams();
+            if (provinceFilter.value) {
+                parameters.set("province", provinceFilter.value);
+            }
+
+            parkingFilter.disabled = true;
+            parkingFilter.replaceChildren(new Option("Todos los parqueos", ""));
+            try {
+                const response = await fetch(`@Url.Action("ParkingsByProvince", "Statistics")?${parameters}`);
+                const parkings = await response.json();
+                if (!response.ok) {
+                    throw new Error(parkings.message ?? "No se pudieron cargar los parqueos.");
+                }
+
+                for (const parking of parkings) {
+                    parkingFilter.add(new Option(parking.name, parking.id));
+                }
+            } catch (error) {
+                showMessage(error.message, true);
+            } finally {
+                parkingFilter.disabled = false;
+            }
+        }
+
+        provinceFilter.addEventListener("change", loadParkings);
+        loadParkings();
+
+        applyButton.addEventListener("click", async () => {
+            if (!dateFilter.value) {
+                showMessage("Seleccione una fecha.", true);
+                return;
+            }
+
+            const parameters = new URLSearchParams({ date: dateFilter.value });
+            if (provinceFilter.value) {
+                parameters.set("province", provinceFilter.value);
+            }
+            if (parkingFilter.value) {
+                parameters.set("parkingId", parkingFilter.value);
+            }
+
+            applyButton.disabled = true;
+            realtimeLabel.classList.add("d-none");
+            showMessage("Cargando estadísticas...", false);
+            try {
+                const response = await fetch(`@Url.Action("CarsByEntryHour", "Statistics")?${parameters}`);
+                const data = await response.json();
+                if (!response.ok) {
+                    throw new Error(data.message ?? "No se pudieron cargar las estadísticas.");
+                }
+
+                if (entriesChart) {
+                    entriesChart.destroy();
+                }
+
+                entriesChart = new Chart(chartCanvas, {
+                    type: "line",
+                    data: {
+                        labels: data.hours.map(hour => `${String(hour).padStart(2, "0")}:00`),
+                        datasets: [
+                            { label: "Todos los automóviles", data: data.totals, borderColor: "red", backgroundColor: "red", tension: 0.2 },
+                            { label: "Sedan", data: data.sedans, borderColor: "#0d6efd", backgroundColor: "#0d6efd", tension: 0.2 },
+                            { label: "4x4", data: data.fourByFours, borderColor: "#198754", backgroundColor: "#198754", tension: 0.2 },
+                            { label: "Moto", data: data.motorcycles, borderColor: "#fd7e14", backgroundColor: "#fd7e14", tension: 0.2 }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        scales: {
+                            y: { beginAtZero: true, title: { display: true, text: "Total de automóviles" } },
+                            x: { title: { display: true, text: "Hora de entrada" } }
+                        }
+                    }
+                });
+
+                realtimeLabel.classList.toggle("d-none", !data.isToday);
+                showMessage("Estadísticas cargadas.", false);
+            } catch (error) {
+                showMessage(error.message, true);
+            } finally {
+                applyButton.disabled = false;
+            }
+        });
+    </script>
+}
