@@ -1,6 +1,9 @@
 @ParqueoAutomoviles.Api_HostAddress = http://localhost:5104
 
-GET {{ParqueoAutomoviles.Api_HostAddress}}/weatherforecast/
+### Estadísticas horarias de ingresos
+GET {{ParqueoAutomoviles.Api_HostAddress}}/api/Statistics/hourly?parkingId=1&date=2026-10-18&isEntry=true
 Accept: application/json
 
-###
+### Estadísticas horarias de salidas
+GET {{ParqueoAutomoviles.Api_HostAddress}}/api/Statistics/hourly?parkingId=1&date=2026-10-18&isEntry=false
+Accept: application/json
