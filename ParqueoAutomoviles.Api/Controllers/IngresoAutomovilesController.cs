@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
+using ParqueoAutomoviles.Api.Hubs;
 using ParqueoAutomoviles.BusinessLogic.Contracts;
 using ParqueoAutomoviles.Model;
 
@@ -6,7 +8,9 @@ namespace ParqueoAutomoviles.Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public sealed class IngresoAutomovilesController(IPrqIngresoAutomovilesRepository ingresosRepository) : ControllerBase
+public sealed class IngresoAutomovilesController(
+    IPrqIngresoAutomovilesRepository ingresosRepository,
+    IHubContext<StatisticsHub> statisticsHub) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<PrqingresoAutomovileCustomAttributes>>> GetAll(
@@ -90,6 +94,14 @@ public sealed class IngresoAutomovilesController(IPrqIngresoAutomovilesRepositor
         CancellationToken cancellationToken)
     {
         await ingresosRepository.InsertAsync(entry, cancellationToken);
+        await statisticsHub.Clients
+            .Group(StatisticsHub.GetParkingGroupName(entry.ParkingId))
+            .SendAsync(
+                "StatisticsChanged",
+                entry.ParkingId,
+                DateOnly.FromDateTime(entry.EntryDatetime),
+                cancellationToken);
+
         return CreatedAtAction(nameof(GetById), new { id = entry.Consecutive }, entry);
     }
 
@@ -107,6 +119,16 @@ public sealed class IngresoAutomovilesController(IPrqIngresoAutomovilesRepositor
         }
 
         await ingresosRepository.UpdateAsync(entry, cancellationToken);
+        var statisticsDate = DateOnly.FromDateTime(
+            (entry.ExitDatetime ?? entry.EntryDatetime).Date);
+        await statisticsHub.Clients
+            .Group(StatisticsHub.GetParkingGroupName(entry.ParkingId))
+            .SendAsync(
+                "StatisticsChanged",
+                entry.ParkingId,
+                statisticsDate,
+                cancellationToken);
+
         return NoContent();
     }
 

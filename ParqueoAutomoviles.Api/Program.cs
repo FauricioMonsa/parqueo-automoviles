@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using System.Text.Json.Serialization;
+using ParqueoAutomoviles.Api.Hubs;
 using ParqueoAutomoviles.BusinessLogic.Contracts;
 using ParqueoAutomoviles.BusinessLogic.Repositories;
 using ParqueoAutomoviles.Model;
@@ -11,6 +12,14 @@ builder.Services.AddControllers(options =>
     options.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true)
     .AddJsonOptions(options =>
         options.JsonSerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles);
+
+builder.Services.AddSignalR();
+builder.Services.AddCors(options =>
+    options.AddPolicy("WebClient", policy =>
+        policy.WithOrigins("http://localhost:5150", "https://localhost:7160")
+            .AllowCredentials()
+            .AllowAnyHeader()
+            .AllowAnyMethod()));
 
 var dataSource = builder.Configuration["DataSource"] ?? "EfCore";
 
@@ -52,6 +61,10 @@ builder.Services.AddScoped<IPrqIngresoAutomovilesRepository>(serviceProvider =>
 
 var app = builder.Build();
 
+app.UseRouting();
+app.UseCors("WebClient");
+
 app.MapControllers();
+app.MapHub<StatisticsHub>("/hubs/statistics");
 
 app.Run();
