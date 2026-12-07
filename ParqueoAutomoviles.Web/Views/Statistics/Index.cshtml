@@ -1,145 +1,316 @@
 @model IReadOnlyList<string>
+@inject IConfiguration Configuration
 @{
-    ViewData["Title"] = "Estadísticas";
+    ViewData["Title"] = "Statistics";
+    var apiBaseUrl = Configuration["ApiBaseUrl"];
+    if (string.IsNullOrWhiteSpace(apiBaseUrl))
+    {
+        throw new InvalidOperationException("Falta configurar ApiBaseUrl en appsettings.json.");
+    }
 }
 
-<h1>Estadísticas de ingresos por hora</h1>
+<div id="statisticsDashboard" data-api-base-url="@apiBaseUrl">
+    <h1>Parking statistics</h1>
 
-<div class="row g-3 align-items-end mb-4">
-    <div class="col-md-3">
-        <label for="provinceFilter" class="form-label">Provincia</label>
-        <select id="provinceFilter" class="form-select">
-            <option value="">Todas las provincias</option>
-            @foreach (var province in Model)
-            {
-                <option value="@province">@province</option>
-            }
-        </select>
+    <div class="row g-3 align-items-end mb-4">
+        <div class="col-md-3">
+            <label for="provinceFilter" class="form-label">Province</label>
+            <select id="provinceFilter" class="form-select">
+                <option value="">All provinces</option>
+                @foreach (var province in Model)
+                {
+                    <option value="@province">@province</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label for="parkingFilter" class="form-label">Parking</label>
+            <select id="parkingFilter" class="form-select">
+                <option value="">Select a parking</option>
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label for="dateFilter" class="form-label">Date</label>
+            <input id="dateFilter" type="date" class="form-control" />
+        </div>
+        <div class="col-md-3">
+            <fieldset>
+                <legend class="form-label fs-6 mb-2">Statistics</legend>
+                <div class="form-check form-check-inline">
+                    <input class="form-check-input" type="radio" name="statisticsType" id="entriesFilter" value="true" checked />
+                    <label class="form-check-label" for="entriesFilter">Entries</label>
+                </div>
+                <div class="form-check form-check-inline">
+                    <input class="form-check-input" type="radio" name="statisticsType" id="exitsFilter" value="false" />
+                    <label class="form-check-label" for="exitsFilter">Exits</label>
+                </div>
+            </fieldset>
+        </div>
+        <div class="col-md-3">
+            <button id="applyFilters" type="button" class="btn btn-primary">Apply</button>
+            <span id="realtimeBadge" class="badge rounded-pill bg-secondary ms-2">Static</span>
+        </div>
     </div>
-    <div class="col-md-3">
-        <label for="parkingFilter" class="form-label">Parqueo</label>
-        <select id="parkingFilter" class="form-select">
-            <option value="">Todos los parqueos</option>
-        </select>
-    </div>
-    <div class="col-md-3">
-        <label for="dateFilter" class="form-label">Fecha</label>
-        <input id="dateFilter" type="date" class="form-control" />
-    </div>
-    <div class="col-md-3">
-        <button id="applyFilters" type="button" class="btn btn-primary">Aplicar</button>
-    </div>
-</div>
 
-<div id="statisticsMessage" class="alert d-none" role="status" aria-live="polite"></div>
-<p id="realtimeLabel" class="text-danger fw-semibold d-none">Mostrando en tiempo real</p>
-<div class="mb-4">
-    <canvas id="entriesChart" aria-label="Total de automóviles ingresados por hora y tipo"></canvas>
+    <div id="statisticsMessage" class="alert d-none" role="status" aria-live="polite"></div>
+    <div class="mb-4" style="height: 280px;">
+        <canvas id="totalChart" aria-label="Total vehicles by hour"></canvas>
+    </div>
+    <div class="mb-4" style="height: 280px;">
+        <canvas id="sedanChart" aria-label="Sedan vehicles by hour"></canvas>
+    </div>
+    <div class="mb-4" style="height: 280px;">
+        <canvas id="fourByFourChart" aria-label="4x4 vehicles by hour"></canvas>
+    </div>
+    <div class="mb-4" style="height: 280px;">
+        <canvas id="motoChart" aria-label="Motorcycles by hour"></canvas>
+    </div>
 </div>
 
 @section Scripts {
     <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@@microsoft/signalr@@8.0.7/dist/browser/signalr.min.js"></script>
     <script>
-        const provinceFilter = document.getElementById("provinceFilter");
-        const parkingFilter = document.getElementById("parkingFilter");
-        const dateFilter = document.getElementById("dateFilter");
-        const applyButton = document.getElementById("applyFilters");
-        const message = document.getElementById("statisticsMessage");
-        const realtimeLabel = document.getElementById("realtimeLabel");
-        const chartCanvas = document.getElementById("entriesChart");
-        let entriesChart;
+        (() => {
+            const dashboard = document.getElementById("statisticsDashboard");
+            const apiBaseUrl = dashboard.dataset.apiBaseUrl.replace(/\/+$/, "");
+            const provinceFilter = document.getElementById("provinceFilter");
+            const parkingFilter = document.getElementById("parkingFilter");
+            const dateFilter = document.getElementById("dateFilter");
+            const applyButton = document.getElementById("applyFilters");
+            const message = document.getElementById("statisticsMessage");
+            const realtimeBadge = document.getElementById("realtimeBadge");
+            let hubConnection;
 
-        const today = new Date();
-        dateFilter.value = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-
-        function showMessage(text, isError) {
-            message.textContent = text;
-            message.className = `alert ${isError ? "alert-danger" : "alert-info"}`;
-        }
-
-        async function loadParkings() {
-            const parameters = new URLSearchParams();
-            if (provinceFilter.value) {
-                parameters.set("province", provinceFilter.value);
-            }
-
-            parkingFilter.disabled = true;
-            parkingFilter.replaceChildren(new Option("Todos los parqueos", ""));
-            try {
-                const response = await fetch(`@Url.Action("ParkingsByProvince", "Statistics")?${parameters}`);
-                const parkings = await response.json();
-                if (!response.ok) {
-                    throw new Error(parkings.message ?? "No se pudieron cargar los parqueos.");
-                }
-
-                for (const parking of parkings) {
-                    parkingFilter.add(new Option(parking.name, parking.id));
-                }
-            } catch (error) {
-                showMessage(error.message, true);
-            } finally {
-                parkingFilter.disabled = false;
-            }
-        }
-
-        provinceFilter.addEventListener("change", loadParkings);
-        loadParkings();
-
-        applyButton.addEventListener("click", async () => {
-            if (!dateFilter.value) {
-                showMessage("Seleccione una fecha.", true);
-                return;
-            }
-
-            const parameters = new URLSearchParams({ date: dateFilter.value });
-            if (provinceFilter.value) {
-                parameters.set("province", provinceFilter.value);
-            }
-            if (parkingFilter.value) {
-                parameters.set("parkingId", parkingFilter.value);
-            }
-
-            applyButton.disabled = true;
-            realtimeLabel.classList.add("d-none");
-            showMessage("Cargando estadísticas...", false);
-            try {
-                const response = await fetch(`@Url.Action("CarsByEntryHour", "Statistics")?${parameters}`);
-                const data = await response.json();
-                if (!response.ok) {
-                    throw new Error(data.message ?? "No se pudieron cargar las estadísticas.");
-                }
-
-                if (entriesChart) {
-                    entriesChart.destroy();
-                }
-
-                entriesChart = new Chart(chartCanvas, {
-                    type: "line",
-                    data: {
-                        labels: data.hours.map(hour => `${String(hour).padStart(2, "0")}:00`),
-                        datasets: [
-                            { label: "Todos los automóviles", data: data.totals, borderColor: "red", backgroundColor: "red", tension: 0.2 },
-                            { label: "Sedan", data: data.sedans, borderColor: "#0d6efd", backgroundColor: "#0d6efd", tension: 0.2 },
-                            { label: "4x4", data: data.fourByFours, borderColor: "#198754", backgroundColor: "#198754", tension: 0.2 },
-                            { label: "Moto", data: data.motorcycles, borderColor: "#fd7e14", backgroundColor: "#fd7e14", tension: 0.2 }
-                        ]
+            const chartDefinitions = [
+                { id: "totalChart", title: "Total vehicles", key: "total", color: "#dc3545" },
+                { id: "sedanChart", title: "Sedan", key: "sedan", color: "#0d6efd" },
+                { id: "fourByFourChart", title: "4x4", key: "fourByFour", color: "#198754" },
+                { id: "motoChart", title: "Moto", key: "moto", color: "#fd7e14" }
+            ];
+            const initialHours = Array.from({ length: 24 }, (_, hour) => `${String(hour).padStart(2, "0")}:00`);
+            const charts = chartDefinitions.map(definition => new Chart(document.getElementById(definition.id), {
+                type: "line",
+                data: {
+                    labels: initialHours,
+                    datasets: [{
+                        label: definition.title,
+                        data: Array(24).fill(0),
+                        borderColor: definition.color,
+                        backgroundColor: definition.color,
+                        tension: 0.2
+                    }]
+                },
+                options: {
+                    maintainAspectRatio: false,
+                    responsive: true,
+                    plugins: {
+                        title: { display: true, text: definition.title }
                     },
-                    options: {
-                        responsive: true,
-                        scales: {
-                            y: { beginAtZero: true, title: { display: true, text: "Total de automóviles" } },
-                            x: { title: { display: true, text: "Hora de entrada" } }
+                    scales: {
+                        x: { title: { display: true, text: "Entry hour" } },
+                        y: {
+                            beginAtZero: true,
+                            ticks: { precision: 0 },
+                            title: { display: true, text: "Number of vehicles" }
                         }
                     }
-                });
+                }
+            }));
 
-                realtimeLabel.classList.toggle("d-none", !data.isToday);
-                showMessage("Estadísticas cargadas.", false);
-            } catch (error) {
-                showMessage(error.message, true);
-            } finally {
-                applyButton.disabled = false;
+            function formatDate(date) {
+                return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
             }
-        });
+
+            function showMessage(text, isError) {
+                message.textContent = text;
+                message.className = `alert ${isError ? "alert-danger" : "alert-info"}`;
+            }
+
+            function setRealtimeBadge(isRealtime) {
+                realtimeBadge.textContent = isRealtime ? "Real time" : "Static";
+                realtimeBadge.className = `badge rounded-pill ${isRealtime ? "bg-success" : "bg-secondary"} ms-2`;
+            }
+
+            function isTodaySelected() {
+                return dateFilter.value === formatDate(new Date());
+            }
+
+            function isEntrySelected() {
+                return document.querySelector('input[name="statisticsType"]:checked').value === "true";
+            }
+
+            async function loadParkings() {
+                const parameters = new URLSearchParams();
+                if (provinceFilter.value) {
+                    parameters.set("province", provinceFilter.value);
+                }
+
+                parkingFilter.disabled = true;
+                parkingFilter.replaceChildren(new Option("Select a parking", ""));
+                try {
+                    const response = await fetch(`@Url.Action("ParkingsByProvince", "Statistics")?${parameters}`);
+                    const parkings = await response.json();
+                    if (!response.ok) {
+                        throw new Error(parkings.message ?? "Could not load parkings.");
+                    }
+
+                    for (const parking of parkings) {
+                        parkingFilter.add(new Option(parking.name, parking.id));
+                    }
+                } catch (error) {
+                    showMessage(error.message, true);
+                } finally {
+                    parkingFilter.disabled = false;
+                }
+            }
+
+            function updateCharts(data, isEntry) {
+                if (!Array.isArray(data.hours) || data.hours.length !== 24) {
+                    throw new Error("The statistics API must return all 24 hours.");
+                }
+
+                const labels = data.hours.map(hour => `${String(hour).padStart(2, "0")}:00`);
+                for (let index = 0; index < chartDefinitions.length; index++) {
+                    const chart = charts[index];
+                    const definition = chartDefinitions[index];
+                    const values = data[definition.key];
+                    if (!Array.isArray(values) || values.length !== 24) {
+                        throw new Error(`The statistics API returned invalid ${definition.key} data.`);
+                    }
+
+                    chart.data.labels = labels;
+                    chart.data.datasets[0].data = values;
+                    chart.options.scales.x.title.text = isEntry ? "Entry hour" : "Exit hour";
+                    chart.update();
+                }
+            }
+
+            async function loadStatistics(isRealtimeUpdate = false) {
+                const parameters = new URLSearchParams({
+                    parkingId: parkingFilter.value,
+                    date: dateFilter.value,
+                    isEntry: String(isEntrySelected())
+                });
+                const response = await fetch(`${apiBaseUrl}/api/Statistics/hourly?${parameters}`, {
+                    headers: { Accept: "application/json" }
+                });
+                const data = await response.json();
+                if (!response.ok) {
+                    throw new Error(data.message ?? "Could not load parking statistics.");
+                }
+
+                updateCharts(data, isEntrySelected());
+                if (!isRealtimeUpdate) {
+                    showMessage("Statistics loaded.", false);
+                }
+            }
+
+            async function stopRealtime() {
+                const connection = hubConnection;
+                hubConnection = null;
+                setRealtimeBadge(false);
+                if (connection) {
+                    await connection.stop();
+                }
+            }
+
+            async function configureRealtime() {
+                await stopRealtime();
+                if (!isTodaySelected() || !parkingFilter.value) {
+                    return;
+                }
+
+                const parkingId = Number(parkingFilter.value);
+                const connection = new signalR.HubConnectionBuilder()
+                    .withUrl(`${apiBaseUrl}/hubs/statistics`)
+                    .withAutomaticReconnect()
+                    .build();
+                hubConnection = connection;
+
+                connection.on("StatisticsChanged", async (changedParkingId, changedDate) => {
+                    if (String(changedParkingId) !== parkingFilter.value
+                        || changedDate !== dateFilter.value
+                        || !isTodaySelected()) {
+                        return;
+                    }
+
+                    try {
+                        await loadStatistics(true);
+                    } catch (error) {
+                        showMessage(error.message, true);
+                    }
+                });
+                connection.onreconnecting(() => setRealtimeBadge(false));
+                connection.onreconnected(async () => {
+                    if (hubConnection !== connection || !isTodaySelected()
+                        || String(parkingId) !== parkingFilter.value) {
+                        return;
+                    }
+
+                    try {
+                        await connection.invoke("SubscribeToParking", parkingId);
+                        setRealtimeBadge(true);
+                    } catch (error) {
+                        setRealtimeBadge(false);
+                        showMessage(error.message, true);
+                    }
+                });
+                connection.onclose(() => setRealtimeBadge(false));
+
+                try {
+                    await connection.start();
+                    await connection.invoke("SubscribeToParking", parkingId);
+                    setRealtimeBadge(true);
+                } catch (error) {
+                    await stopRealtime();
+                    throw error;
+                }
+            }
+
+            function disconnectRealtime() {
+                stopRealtime().catch(error => showMessage(error.message, true));
+            }
+
+            dateFilter.value = formatDate(new Date());
+            provinceFilter.addEventListener("change", () => {
+                disconnectRealtime();
+                loadParkings();
+            });
+            parkingFilter.addEventListener("change", disconnectRealtime);
+            dateFilter.addEventListener("change", disconnectRealtime);
+            document.querySelectorAll('input[name="statisticsType"]').forEach(radio =>
+                radio.addEventListener("change", () => {
+                    const axisTitle = isEntrySelected() ? "Entry hour" : "Exit hour";
+                    charts.forEach(chart => {
+                        chart.options.scales.x.title.text = axisTitle;
+                        chart.update();
+                    });
+                }));
+            loadParkings();
+
+            applyButton.addEventListener("click", async () => {
+                if (!dateFilter.value) {
+                    showMessage("Select a date.", true);
+                    return;
+                }
+                if (!parkingFilter.value) {
+                    showMessage("Select a parking.", true);
+                    return;
+                }
+
+                applyButton.disabled = true;
+                setRealtimeBadge(false);
+                showMessage("Loading statistics...", false);
+                try {
+                    await loadStatistics();
+                    await configureRealtime();
+                } catch (error) {
+                    showMessage(error.message, true);
+                } finally {
+                    applyButton.disabled = false;
+                }
+            });
+        })();
     </script>
 }
