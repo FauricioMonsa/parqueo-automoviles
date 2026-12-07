@@ -7,3 +7,31 @@ Accept: application/json
 ### Estadísticas horarias de salidas
 GET {{ParqueoAutomoviles.Api_HostAddress}}/api/Statistics/hourly?parkingId=1&date=2026-10-18&isEntry=false
 Accept: application/json
+
+###
+# @name createTodayEntry
+POST {{ParqueoAutomoviles.Api_HostAddress}}/api/IngresoAutomoviles
+Content-Type: application/json
+
+{
+  "consecutive": 0,
+  "parkingId": 1,
+  "carId": 1,
+  "entryDatetime": "2026-12-07T13:00:00",
+  "exitDatetime": null
+}
+
+###
+@entryId = {{createTodayEntry.response.body.$.consecutive}}
+
+### Registrar salida del ingreso creado
+PUT {{ParqueoAutomoviles.Api_HostAddress}}/api/IngresoAutomoviles/{{entryId}}
+Content-Type: application/json
+
+{
+  "consecutive": {{entryId}},
+  "parkingId": 1,
+  "carId": 1,
+  "entryDatetime": "2026-12-07T13:00:00",
+  "exitDatetime": "2026-12-07T14:00:00"
+}
