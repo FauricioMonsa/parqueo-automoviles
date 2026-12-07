@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using ParqueoAutomoviles.BusinessLogic.Contracts;
+using ParqueoAutomoviles.BusinessLogic.Models;
 using ParqueoAutomoviles.Model;
 
 namespace ParqueoAutomoviles.BusinessLogic.Repositories;
@@ -82,10 +83,59 @@ public sealed class EfCorePrqIngresoAutomovilesRepository(ParqueoAutomovilesCont
         return await GetAllAsync(fromDate: from, toDate: to, provinceName: provinceName, cancellationToken: cancellationToken);
     }
 
+    public async Task<IEnumerable<HourlyVehicleStatsDto>> GetHourlyStatsAsync(
+        int parkingId,
+        DateTime date,
+        bool isEntry)
+    {
+        var startOfDay = date.Date;
+        var startOfNextDay = startOfDay.AddDays(1);
+
+        if (isEntry)
+        {
+            var groups = await Context.PrqingresoAutomoviles.AsNoTracking()
+                .Where(entry => entry.ParkingId == parkingId
+                    && entry.EntryDatetime >= startOfDay
+                    && entry.EntryDatetime < startOfNextDay)
+                .GroupBy(entry => new { Hour = entry.EntryDatetime.Hour, entry.Car.Type })
+                .Select(group => new { group.Key.Hour, group.Key.Type, Count = group.Count() })
+                .ToListAsync();
+
+            return groups
+                .Select(group => new HourlyVehicleStatsDto(group.Hour, ToVehicleTypeName(group.Type), group.Count))
+                .OrderBy(stats => stats.Hour)
+                .ThenBy(stats => stats.VehicleType, StringComparer.Ordinal)
+                .ToList();
+        }
+
+        var exitGroups = await Context.PrqingresoAutomoviles.AsNoTracking()
+            .Where(entry => entry.ParkingId == parkingId
+                && entry.ExitDatetime.HasValue
+                && entry.ExitDatetime.Value >= startOfDay
+                && entry.ExitDatetime.Value < startOfNextDay)
+            .GroupBy(entry => new { Hour = entry.ExitDatetime!.Value.Hour, entry.Car.Type })
+            .Select(group => new { group.Key.Hour, group.Key.Type, Count = group.Count() })
+            .ToListAsync();
+
+        return exitGroups
+            .Select(group => new HourlyVehicleStatsDto(group.Hour, ToVehicleTypeName(group.Type), group.Count))
+            .OrderBy(stats => stats.Hour)
+            .ThenBy(stats => stats.VehicleType, StringComparer.Ordinal)
+            .ToList();
+    }
+
     private IQueryable<PrqingresoAutomovile> QueryEntries() =>
         Context.PrqingresoAutomoviles.AsNoTracking()
             .Include(entry => entry.Car)
             .Include(entry => entry.Parking);
+
+    private static string ToVehicleTypeName(PRQTipoAutomovil type) => type switch
+    {
+        PRQTipoAutomovil.Sedan => "sedan",
+        PRQTipoAutomovil.CuatroX4 => "4x4",
+        PRQTipoAutomovil.Moto => "moto",
+        _ => throw new ArgumentOutOfRangeException(nameof(type), type, "Tipo de automóvil no válido.")
+    };
 
     private static PrqingresoAutomovileCustomAttributes ToCustomAttributes(PrqingresoAutomovile entry) => new()
     {

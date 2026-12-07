@@ -1,5 +1,6 @@
 using ParqueoAutomoviles.BusinessLogic.Contracts;
 using ParqueoAutomoviles.BusinessLogic.Json;
+using ParqueoAutomoviles.BusinessLogic.Models;
 using ParqueoAutomoviles.Model;
 
 namespace ParqueoAutomoviles.BusinessLogic.Repositories;
@@ -67,6 +68,41 @@ public sealed class JsonPrqIngresoAutomovilesRepository(JsonPrqDataSource dataSo
         return await GetAllAsync(fromDate: from, toDate: to, provinceName: provinceName, cancellationToken: cancellationToken);
     }
 
+    public async Task<IEnumerable<HourlyVehicleStatsDto>> GetHourlyStatsAsync(
+        int parkingId,
+        DateTime date,
+        bool isEntry)
+    {
+        var startOfDay = date.Date;
+        var startOfNextDay = startOfDay.AddDays(1);
+        var entries = await LoadDetailedEntriesAsync(CancellationToken.None);
+
+        var groups = entries
+            .Where(entry => entry.ParkingId == parkingId)
+            .Select(entry => new
+            {
+                Entry = entry,
+                Timestamp = isEntry ? entry.EntryDatetime : entry.ExitDatetime
+            })
+            .Where(item => item.Timestamp.HasValue
+                && item.Timestamp.Value >= startOfDay
+                && item.Timestamp.Value < startOfNextDay)
+            .GroupBy(item => new
+            {
+                Hour = item.Timestamp!.Value.Hour,
+                item.Entry.Car.Type
+            })
+            .Select(group => new HourlyVehicleStatsDto(
+                group.Key.Hour,
+                ToVehicleTypeName(group.Key.Type),
+                group.Count()))
+            .OrderBy(stats => stats.Hour)
+            .ThenBy(stats => stats.VehicleType, StringComparer.Ordinal)
+            .ToList();
+
+        return groups;
+    }
+
     private async Task<IReadOnlyList<PrqingresoAutomovileCustomAttributes>> LoadDetailedEntriesAsync(
         CancellationToken cancellationToken)
     {
@@ -99,6 +135,14 @@ public sealed class JsonPrqIngresoAutomovilesRepository(JsonPrqDataSource dataSo
 
         return detailedEntries;
     }
+
+    private static string ToVehicleTypeName(PRQTipoAutomovil type) => type switch
+    {
+        PRQTipoAutomovil.Sedan => "sedan",
+        PRQTipoAutomovil.CuatroX4 => "4x4",
+        PRQTipoAutomovil.Moto => "moto",
+        _ => throw new ArgumentOutOfRangeException(nameof(type), type, "Tipo de automóvil no válido.")
+    };
 
     private static void ValidateOptionalDateRange(DateTime? from, DateTime? to)
     {

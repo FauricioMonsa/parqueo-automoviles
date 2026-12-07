@@ -1,4 +1,5 @@
 using ParqueoAutomoviles.Model;
+using ParqueoAutomoviles.BusinessLogic.Models;
 
 namespace ParqueoAutomoviles.BusinessLogic.Contracts;
 
@@ -15,4 +16,5 @@ public interface IPrqIngresoAutomovilesRepository : IRepository<PrqingresoAutomo
         CancellationToken cancellationToken = default);
     Task<IReadOnlyList<PrqingresoAutomovileCustomAttributes>> GetByTypeAndDateRangeAsync(PRQTipoAutomovil type, DateTime from, DateTime to, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<PrqingresoAutomovileCustomAttributes>> GetByProvinceAndDateRangeAsync(string provinceName, DateTime from, DateTime to, CancellationToken cancellationToken = default);
+    Task<IEnumerable<HourlyVehicleStatsDto>> GetHourlyStatsAsync(int parkingId, DateTime date, bool isEntry);
 }
