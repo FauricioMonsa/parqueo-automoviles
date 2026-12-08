@@ -41,6 +41,7 @@ switch (dataSource)
             options.UseNpgsql(
                 serviceProvider.GetRequiredService<NpgsqlDataSource>(),
                 npgsqlOptions => npgsqlOptions.MapEnum<PRQTipoAutomovil>("user_08.PRQTipoAutomovil")));
+        builder.Services.AddScoped<IPrqUsuarioRepository, EfCorePrqUsuarioRepository>();
         builder.Services.AddScoped<PrqRepositorySet>(serviceProvider =>
             PrqRepositoryFactory.FromEfCore(serviceProvider.GetRequiredService<ParqueoAutomovilesContext>()));
         break;

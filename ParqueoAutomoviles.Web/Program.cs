@@ -37,6 +37,7 @@ if (usesEfCore)
         options.UseNpgsql(
             serviceProvider.GetRequiredService<NpgsqlDataSource>(),
             npgsqlOptions => npgsqlOptions.MapEnum<PRQTipoAutomovil>("user_08.PRQTipoAutomovil")));
+    builder.Services.AddScoped<IPrqUsuarioRepository, EfCorePrqUsuarioRepository>();
 }
 
 var jsonDatabaseFolder = Path.GetFullPath(Path.Combine(
