@@ -1,0 +1,29 @@
+@model RegistrarSalidaViewModel
+@{
+    ViewData["Title"] = "Registrar salida";
+}
+
+<h1>Registrar salida</h1>
+<div class="card mb-4">
+    <div class="card-body">
+        <dl class="row mb-0">
+            <dt class="col-sm-4">Parqueo</dt>
+            <dd class="col-sm-8">@Model.Parqueo</dd>
+            <dt class="col-sm-4">Automóvil</dt>
+            <dd class="col-sm-8">@Model.Vehiculo</dd>
+            <dt class="col-sm-4">Entrada</dt>
+            <dd class="col-sm-8">@Model.Entrada.ToString("dd/MM/yyyy HH:mm")</dd>
+            <dt class="col-sm-4">Salida estimada</dt>
+            <dd class="col-sm-8">@Model.Salida.ToString("dd/MM/yyyy HH:mm")</dd>
+            <dt class="col-sm-4">Horas cobradas</dt>
+            <dd class="col-sm-8">@Model.HorasCobradas</dd>
+            <dt class="col-sm-4">Total a cobrar</dt>
+            <dd class="col-sm-8">₡@Model.Total.ToString("N2")</dd>
+        </dl>
+    </div>
+</div>
+<p>Al confirmar, se registrará la hora actual y se recalculará el monto.</p>
+<form asp-action="RegistrarSalida" asp-route-id="@Model.Id" method="post">
+    <button type="submit" class="btn btn-primary">Confirmar salida y cobro</button>
+    <a asp-action="Index" class="btn btn-secondary">Cancelar</a>
+</form>

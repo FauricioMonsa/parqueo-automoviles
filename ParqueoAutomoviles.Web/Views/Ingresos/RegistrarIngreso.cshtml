@@ -1,0 +1,34 @@
+@model RegistrarIngresoViewModel
+@{
+    ViewData["Title"] = "Registrar ingreso";
+}
+
+<h1>Registrar ingreso</h1>
+<form asp-action="RegistrarIngreso" method="post">
+    <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+    <div class="mb-3">
+        <label asp-for="ParkingId" class="form-label">Parqueo</label>
+        <select asp-for="ParkingId" asp-items="Model.Parqueos" class="form-select">
+            <option value="0">Seleccione un parqueo</option>
+        </select>
+        <span asp-validation-for="ParkingId" class="text-danger"></span>
+    </div>
+    <div class="mb-3">
+        <label asp-for="CarId" class="form-label">Automóvil</label>
+        <select asp-for="CarId" asp-items="Model.Automoviles" class="form-select">
+            <option value="0">Seleccione un automóvil</option>
+        </select>
+        <span asp-validation-for="CarId" class="text-danger"></span>
+    </div>
+    <div class="mb-3">
+        <label asp-for="EntryDatetime" class="form-label">Fecha y hora de ingreso</label>
+        <input asp-for="EntryDatetime" type="datetime-local" class="form-control" />
+        <span asp-validation-for="EntryDatetime" class="text-danger"></span>
+    </div>
+    <button type="submit" class="btn btn-primary">Guardar ingreso</button>
+    <a asp-action="Index" class="btn btn-secondary">Cancelar</a>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

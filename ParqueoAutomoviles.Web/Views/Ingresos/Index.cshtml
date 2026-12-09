@@ -1,0 +1,90 @@
+@model IngresosIndexViewModel
+@{
+    ViewData["Title"] = "Ingresos y cobros";
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1>Ingresos y cobros</h1>
+    <a asp-action="RegistrarIngreso" class="btn btn-primary">Registrar ingreso</a>
+</div>
+
+<form asp-action="Index" method="get" class="row g-3 align-items-end mb-4">
+    <div class="col-md-5">
+        <label for="parkingId" class="form-label">Parqueo</label>
+        <select id="parkingId" name="parkingId" class="form-select">
+            @foreach (var parking in Model.Parqueos)
+            {
+                if (parking.Id == Model.ParkingId)
+                {
+                    <option value="@parking.Id" selected>@parking.Name (@parking.ProvinceName)</option>
+                }
+                else
+                {
+                    <option value="@parking.Id">@parking.Name (@parking.ProvinceName)</option>
+                }
+            }
+        </select>
+    </div>
+    <div class="col-md-4">
+        <div class="form-check">
+            <input asp-for="SoloDentro" class="form-check-input" />
+            <label asp-for="SoloDentro" class="form-check-label">Solo vehículos dentro del parqueo</label>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <button type="submit" class="btn btn-outline-primary">Filtrar</button>
+    </div>
+</form>
+
+@if (Model.Parqueos.Count == 0)
+{
+    <div class="alert alert-info" role="status">No hay parqueos disponibles.</div>
+}
+else if (Model.Ingresos.Count == 0)
+{
+    <div class="alert alert-info" role="status">No hay ingresos para los filtros seleccionados.</div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-striped align-middle">
+            <thead>
+                <tr>
+                    <th>Id</th>
+                    <th>Automóvil</th>
+                    <th>Fecha y hora de entrada</th>
+                    <th>Fecha y hora de salida</th>
+                    <th>Monto a pagar</th>
+                    <th>Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var ingreso in Model.Ingresos)
+                {
+                    <tr>
+                        <td>@ingreso.Id</td>
+                        <td>@ingreso.Vehiculo</td>
+                        <td>@ingreso.Entrada.ToString("dd/MM/yyyy HH:mm")</td>
+                        <td>
+                            @if (ingreso.Salida is DateTime salida)
+                            {
+                                @salida.ToString("dd/MM/yyyy HH:mm")
+                            }
+                            else
+                            {
+                                <span class="badge text-bg-warning">En el parqueo</span>
+                            }
+                        </td>
+                        <td>₡@ingreso.Monto.ToString("N2")</td>
+                        <td>
+                            @if (ingreso.Salida is null)
+                            {
+                                <a asp-action="RegistrarSalida" asp-route-id="@ingreso.Id" class="btn btn-sm btn-outline-primary">Registrar salida</a>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
