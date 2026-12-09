@@ -1,0 +1,17 @@
+@{
+    ViewData["Title"] = "Iniciar sesión";
+}
+
+<div class="row justify-content-center">
+    <div class="col-md-6 col-lg-4">
+        <h1 class="h3 mb-3">@ViewData["Title"]</h1>
+        @if (ViewData["ErrorMessage"] is string errorMessage)
+        {
+            <div class="alert alert-danger" role="alert">@errorMessage</div>
+        }
+        <form asp-controller="Account" asp-action="ExternalLogin" method="post">
+            <input type="hidden" name="returnUrl" value="@ViewData["ReturnUrl"]" />
+            <button type="submit" class="btn btn-primary w-100">Iniciar sesión con Google</button>
+        </form>
+    </div>
+</div>
