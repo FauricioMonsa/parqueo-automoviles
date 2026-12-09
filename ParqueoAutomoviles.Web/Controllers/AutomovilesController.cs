@@ -1,8 +1,10 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using ParqueoAutomoviles.BusinessLogic.Contracts;
 using ParqueoAutomoviles.Model;
 using ParqueoAutomoviles.Web.Models;
+using ParqueoAutomoviles.Web.Security;
 
 namespace ParqueoAutomoviles.Web.Controllers;
 
@@ -50,6 +52,7 @@ public sealed class AutomovilesController(
         return automobile is null ? NotFound() : View(automobile);
     }
 
+    [Authorize(Roles = Roles.Administrador)]
     public IActionResult Create()
     {
         SetTypeOptions();
@@ -58,6 +61,7 @@ public sealed class AutomovilesController(
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [Authorize(Roles = Roles.Administrador)]
     public async Task<IActionResult> Create(AutomovilFormViewModel model, CancellationToken cancellationToken)
     {
         if (!ModelState.IsValid)
@@ -77,6 +81,7 @@ public sealed class AutomovilesController(
         return RedirectToAction(nameof(Details), new { id = automobile.Id });
     }
 
+    [Authorize(Roles = Roles.Administrador)]
     public async Task<IActionResult> Edit(long id, CancellationToken cancellationToken)
     {
         var automobile = await automovilesRepository.GetByIdAsync(id, cancellationToken);
@@ -92,6 +97,7 @@ public sealed class AutomovilesController(
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [Authorize(Roles = Roles.Administrador)]
     public async Task<IActionResult> Edit(long id, AutomovilFormViewModel model, CancellationToken cancellationToken)
     {
         if (id != model.Id)
@@ -114,6 +120,7 @@ public sealed class AutomovilesController(
         return RedirectToAction(nameof(Details), new { id });
     }
 
+    [Authorize(Roles = Roles.Administrador)]
     public async Task<IActionResult> Delete(long id, CancellationToken cancellationToken)
     {
         var automobile = await automovilesRepository.GetByIdAsync(id, cancellationToken);
@@ -122,6 +129,7 @@ public sealed class AutomovilesController(
 
     [HttpPost, ActionName("Delete")]
     [ValidateAntiForgeryToken]
+    [Authorize(Roles = Roles.Administrador)]
     public async Task<IActionResult> DeleteConfirmed(long id, CancellationToken cancellationToken)
     {
         if (await automovilesRepository.GetByIdAsync(id, cancellationToken) is null)
