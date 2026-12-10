@@ -13,6 +13,18 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Content Include="..\database\PRQAutomoviles.json"
+             CopyToPublishDirectory="PreserveNewest"
+             TargetPath="database\PRQAutomoviles.json" />
+    <Content Include="..\database\PRQIngresoAutomoviles.json"
+             CopyToPublishDirectory="PreserveNewest"
+             TargetPath="database\PRQIngresoAutomoviles.json" />
+    <Content Include="..\database\PRQParqueo.json"
+             CopyToPublishDirectory="PreserveNewest"
+             TargetPath="database\PRQParqueo.json" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.0" />
   </ItemGroup>
 

@@ -14,9 +14,12 @@ builder.Services.AddControllers(options =>
         options.JsonSerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles);
 
 builder.Services.AddSignalR();
+var allowedOrigins = builder.Configuration
+    .GetSection("Cors:AllowedOrigins")
+    .Get<string[]>() ?? [];
 builder.Services.AddCors(options =>
     options.AddPolicy("WebClient", policy =>
-        policy.WithOrigins("http://localhost:5150", "https://localhost:7160")
+        policy.WithOrigins(allowedOrigins)
             .AllowCredentials()
             .AllowAnyHeader()
             .AllowAnyMethod()));
@@ -46,7 +49,9 @@ switch (dataSource)
             PrqRepositoryFactory.FromEfCore(serviceProvider.GetRequiredService<ParqueoAutomovilesContext>()));
         break;
     case "Json":
-        var databaseFolder = Path.GetFullPath(Path.Combine(builder.Environment.ContentRootPath, "..", "database"));
+        var databaseFolder = Path.GetFullPath(Path.Combine(
+            builder.Environment.ContentRootPath,
+            builder.Configuration["JsonDatabaseFolder"] ?? "../database"));
         builder.Services.AddScoped<PrqRepositorySet>(_ => PrqRepositoryFactory.FromJson(databaseFolder));
         break;
     default:
